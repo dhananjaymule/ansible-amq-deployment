@@ -1,0 +1,48 @@
+---
+# Product baseline: AMQ Broker 7.14 / Artemis 2.53.0.
+# Change these values only after checking the exact Red Hat-supported release bundle.
+amq_archive_name: apache-artemis-2.53.0.redhat-00010-bin.zip
+amq_archive_sha256: REPLACE_WITH_VENDOR_ARCHIVE_SHA256
+amq_install_root: /opt/redhat/amq-broker
+amq_home: "{{ amq_install_root }}/apache-artemis-2.53.0.redhat-00010"
+amq_instance_root: /var/opt/amq-broker
+
+amq_service_user: amq-broker
+amq_service_group: amq-broker
+amq_admin_user: admin
+amq_admin_role: amq
+amq_cluster_user: amq-cluster-user
+
+# RHEL 9 x86_64 has been tested by Red Hat with OpenJDK 17, 21 and 25 for AMQ 7.14.
+# This example chooses 17 as a conservative baseline; verify with your platform standard.
+amq_java_package: java-17-openjdk-headless
+amq_prerequisite_packages:
+  - libaio
+  - unzip
+  - python3
+  - python3-pexpect
+  - libxml2
+  - procps-ng
+  - iproute
+  - nmap-ncat
+
+amq_cluster_connection_name: amq-static-cluster
+amq_cluster_load_balancing: ON_DEMAND
+amq_cluster_max_hops: 1
+amq_enable_journal_persistence: true
+amq_journal_type: ASYNCIO
+amq_journal_datasync: true
+
+# Use a dedicated cluster credential from Ansible Vault. Do not reuse the
+# application password. The cluster password is placed in broker.xml with 0640 mode.
+# For extra-at-rest protection, use the Broker mask utility and ENC() syntax
+# as described in the SOP; do not place an ENC() placeholder here without generating it.
+
+# Network ports are defaults. Verify actual generated acceptors/bootstrap.xml after create.
+amq_primary_core_port: 61616
+amq_backup_core_port: 61617
+amq_web_console_primary_port: 8161
+amq_web_console_backup_port: 8162
+
+
+# The archive is expected to contain a top-level directory matching amq_home basename.

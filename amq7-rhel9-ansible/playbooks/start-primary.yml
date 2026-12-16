@@ -1,0 +1,25 @@
+---
+- name: Start primary brokers only (one physical host at a time)
+  hosts: amq_nodes
+  gather_facts: false
+  become: true
+  serial: 1
+  tasks:
+    - name: Start and enable primary broker service
+      ansible.builtin.systemd:
+        name: "amq-broker-{{ item.name }}.service"
+        state: started
+        enabled: true
+      loop: "{{ broker_instances | selectattr('ha_role', 'equalto', 'primary') | list }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Wait for primary Core port
+      ansible.builtin.wait_for:
+        host: "{{ item.advertised_host }}"
+        port: "{{ item.core_port }}"
+        state: started
+        timeout: 180
+      loop: "{{ broker_instances | selectattr('ha_role', 'equalto', 'primary') | list }}"
+      loop_control:
+        label: "{{ item.name }}"

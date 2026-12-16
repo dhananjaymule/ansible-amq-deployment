@@ -1,0 +1,77 @@
+---
+- name: Start backup brokers and verify a fresh initial synchronization event
+  hosts: amq_nodes
+  gather_facts: false
+  become: true
+  serial: 1
+  tasks:
+    - name: Capture backup log size before service start
+      ansible.builtin.stat:
+        path: "{{ amq_instance_root }}/{{ item.name }}/log/artemis.log"
+      register: backup_log_baseline
+      loop: "{{ broker_instances | selectattr('ha_role', 'equalto', 'backup') | list }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Start and enable backup broker service
+      ansible.builtin.systemd:
+        name: "amq-broker-{{ item.name }}.service"
+        state: started
+        enabled: true
+      loop: "{{ broker_instances | selectattr('ha_role', 'equalto', 'backup') | list }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Wait for a new synchronization marker written after this start
+      ansible.builtin.shell: |
+        LOG='{{ amq_instance_root }}/{{ item.name }}/log/artemis.log'
+        OFFSET={{ backup_log_offset }}
+        test -f "$LOG" || exit 1
+        tail -c +$((OFFSET + 1)) "$LOG" | grep -F 'AMQ221024:' | tail -1
+      args:
+        executable: /bin/bash
+      vars:
+        backup_log_offset: >-
+          {{
+            (
+              backup_log_baseline.results
+              | selectattr('item.name', 'equalto', item.name)
+              | map(attribute='stat.size')
+              | first
+            ) | default(0, true) | int
+          }}
+      register: backup_sync_marker
+      changed_when: false
+      until: backup_sync_marker.rc == 0 and 'synchronized with primary server' in backup_sync_marker.stdout
+      retries: 90
+      delay: 10
+      loop: "{{ broker_instances | selectattr('ha_role', 'equalto', 'backup') | list }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Confirm a new backup-announced marker was written after this start
+      ansible.builtin.shell: |
+        LOG='{{ amq_instance_root }}/{{ item.name }}/log/artemis.log'
+        OFFSET={{ backup_log_offset }}
+        test -f "$LOG" || exit 1
+        tail -c +$((OFFSET + 1)) "$LOG" | grep -F 'AMQ221031:' | tail -1
+      args:
+        executable: /bin/bash
+      vars:
+        backup_log_offset: >-
+          {{
+            (
+              backup_log_baseline.results
+              | selectattr('item.name', 'equalto', item.name)
+              | map(attribute='stat.size')
+              | first
+            ) | default(0, true) | int
+          }}
+      register: backup_announcement
+      changed_when: false
+      until: backup_announcement.rc == 0 and 'backup announced' in backup_announcement.stdout
+      retries: 30
+      delay: 5
+      loop: "{{ broker_instances | selectattr('ha_role', 'equalto', 'backup') | list }}"
+      loop_control:
+        label: "{{ item.name }}"

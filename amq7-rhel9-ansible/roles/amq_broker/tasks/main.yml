@@ -1,0 +1,15 @@
+---
+- name: Verify target platform and required inventory
+  ansible.builtin.import_tasks: preflight.yml
+
+- name: Install prerequisites and unpack the vendor archive
+  ansible.builtin.import_tasks: install.yml
+
+- name: Create broker instances if absent
+  ansible.builtin.import_tasks: create_instances.yml
+
+- name: Configure connectors, static discovery and HA policies
+  ansible.builtin.import_tasks: configure_instances.yml
+
+- name: Install one systemd unit per broker instance
+  ansible.builtin.import_tasks: systemd.yml

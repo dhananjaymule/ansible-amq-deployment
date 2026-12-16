@@ -1,0 +1,21 @@
+---
+broker_instances:
+  - name: broker-c
+    ha_role: primary
+    ha_group: amq-pair-C
+    port_offset: 0
+    core_port: 61616
+    advertised_host: dmule-amq-server-2
+    static_seeds:
+      - { name: seed-server-0, host: dmule-amq-server-0, port: 61616 }
+      - { name: seed-server-1, host: dmule-amq-server-1, port: 61616 }
+
+  - name: broker-b-backup
+    ha_role: backup
+    ha_group: amq-pair-B
+    port_offset: 1
+    core_port: 61617
+    advertised_host: dmule-amq-server-2
+    static_seeds:
+      - { name: seed-server-0, host: dmule-amq-server-0, port: 61616 }
+      - { name: seed-server-1, host: dmule-amq-server-1, port: 61616 }

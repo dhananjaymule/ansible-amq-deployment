@@ -1,0 +1,49 @@
+---
+- name: Require RHEL 9
+  ansible.builtin.assert:
+    that:
+      - ansible_os_family == 'RedHat'
+      - ansible_distribution_major_version == '9'
+    fail_msg: "This sample role is intended for RHEL 9. Validate and adapt before use on another OS/version."
+
+- name: Require two broker instances per host in the sample design
+  ansible.builtin.assert:
+    that:
+      - broker_instances is defined
+      - broker_instances | length == 2
+      - broker_instances | selectattr('ha_role', 'equalto', 'primary') | list | length == 1
+      - broker_instances | selectattr('ha_role', 'equalto', 'backup') | list | length == 1
+    fail_msg: "Each sample host must have one primary and one backup instance."
+
+- name: Validate each broker instance definition
+  ansible.builtin.assert:
+    that:
+      - item.name is defined
+      - item.ha_role in ['primary', 'backup']
+      - item.ha_group is defined
+      - item.core_port is defined
+      - item.advertised_host is defined
+      - item.static_seeds | length >= 2
+  loop: "{{ broker_instances }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Verify required Ansible Vault values are available
+  ansible.builtin.assert:
+    that:
+      - vault_amq_admin_password is defined
+      - vault_amq_cluster_password is defined
+      - vault_amq_admin_password | length >= 16
+      - vault_amq_cluster_password | length >= 16
+      - vault_amq_admin_password != vault_amq_cluster_password
+    fail_msg: "Create and encrypt group_vars/all/vault.yml with distinct strong passwords."
+  no_log: true
+
+- name: Ensure SELinux remains enforcing or permissive only by approved policy
+  ansible.builtin.command: getenforce
+  register: selinux_mode
+  changed_when: false
+
+- name: Report SELinux mode
+  ansible.builtin.debug:
+    msg: "SELinux mode on {{ inventory_hostname }}: {{ selinux_mode.stdout }}. Do not disable SELinux to make AMQ work; create reviewed policy/port labels if needed."

@@ -1,0 +1,10 @@
+<!-- Reference snippet only: merge inside the vendor-generated <authorisation> section of management.xml. -->
+<role-access>
+  <match domain="org.apache.activemq.artemis">
+    <access method="list*" roles="view,update,amq"/>
+    <access method="get*" roles="view,update,amq"/>
+    <access method="is*" roles="view,update,amq"/>
+    <access method="set*" roles="update,amq"/>
+    <access method="*" roles="amq"/>
+  </match>
+</role-access>

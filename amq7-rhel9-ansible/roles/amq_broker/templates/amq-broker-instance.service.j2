@@ -1,0 +1,19 @@
+[Unit]
+Description=Red Hat AMQ Broker instance {{ broker_instance.name }}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ amq_service_user }}
+Group={{ amq_service_group }}
+WorkingDirectory={{ amq_instance_root }}/{{ broker_instance.name }}
+ExecStart={{ amq_instance_root }}/{{ broker_instance.name }}/bin/artemis run
+Restart=on-failure
+RestartSec=10
+SuccessExitStatus=143
+LimitNOFILE=65536
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

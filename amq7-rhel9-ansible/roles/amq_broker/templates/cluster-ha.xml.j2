@@ -1,0 +1,33 @@
+      <cluster-user>{{ amq_cluster_user | e }}</cluster-user>
+      <cluster-password>{{ vault_amq_cluster_password | e }}</cluster-password>
+
+      <cluster-connections>
+         <cluster-connection name="{{ amq_cluster_connection_name }}">
+            <connector-ref>netty-connector</connector-ref>
+            <message-load-balancing>{{ amq_cluster_load_balancing }}</message-load-balancing>
+            <max-hops>{{ amq_cluster_max_hops }}</max-hops>
+            <static-connectors>
+{% for seed in broker_instance.static_seeds %}
+               <connector-ref>{{ seed.name }}</connector-ref>
+{% endfor %}
+            </static-connectors>
+         </cluster-connection>
+      </cluster-connections>
+
+      <ha-policy>
+         <replication>
+{% if broker_instance.ha_role == 'primary' %}
+            <primary>
+               <check-for-active-server>true</check-for-active-server>
+               <group-name>{{ broker_instance.ha_group }}</group-name>
+               <vote-on-replication-failure>true</vote-on-replication-failure>
+            </primary>
+{% else %}
+            <backup>
+               <allow-failback>true</allow-failback>
+               <group-name>{{ broker_instance.ha_group }}</group-name>
+               <vote-on-replication-failure>true</vote-on-replication-failure>
+            </backup>
+{% endif %}
+         </replication>
+      </ha-policy>

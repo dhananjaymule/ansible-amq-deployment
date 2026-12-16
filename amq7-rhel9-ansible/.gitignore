@@ -1,0 +1,11 @@
+# Secrets and credentials
+group_vars/all/vault.yml
+*.vault
+
+# Vendor archive (place licensed/downloaded AMQ archive here; do not commit)
+files/*
+!files/.gitkeep
+
+# Ansible/runtime output
+*.retry
+ansible.log

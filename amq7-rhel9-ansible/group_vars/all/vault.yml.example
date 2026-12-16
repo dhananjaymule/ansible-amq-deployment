@@ -1,0 +1,6 @@
+---
+# Copy to group_vars/all/vault.yml, replace both values, then encrypt with:
+# ansible-vault encrypt group_vars/all/vault.yml
+# Never commit the decrypted file.
+vault_amq_admin_password: CHANGE_TO_A_LONG_RANDOM_ADMIN_PASSWORD
+vault_amq_cluster_password: CHANGE_TO_A_DIFFERENT_LONG_RANDOM_CLUSTER_PASSWORD

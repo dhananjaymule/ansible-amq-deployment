@@ -1,0 +1,3 @@
+{% for seed in broker_instance.static_seeds %}
+      <connector name="{{ seed.name }}">tcp://{{ seed.host }}:{{ seed.port }}</connector>
+{% endfor %}

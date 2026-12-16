@@ -1,0 +1,125 @@
+---
+- name: Install RHEL prerequisites
+  ansible.builtin.dnf:
+    name: "{{ [amq_java_package] + amq_prerequisite_packages }}"
+    state: present
+
+- name: Create service group
+  ansible.builtin.group:
+    name: "{{ amq_service_group }}"
+    system: true
+    state: present
+
+- name: Create service user
+  ansible.builtin.user:
+    name: "{{ amq_service_user }}"
+    group: "{{ amq_service_group }}"
+    system: true
+    create_home: true
+    home: /var/lib/amq-broker
+    shell: /sbin/nologin
+    state: present
+
+- name: Create software and instance parent directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ amq_install_root }}", owner: root, group: "{{ amq_service_group }}", mode: "0750" }
+    - { path: "{{ amq_instance_root }}", owner: "{{ amq_service_user }}", group: "{{ amq_service_group }}", mode: "0750" }
+
+- name: Check whether AMQ software is already installed
+  ansible.builtin.stat:
+    path: "{{ amq_home }}/bin/artemis"
+  register: amq_artemis_binary
+
+- name: Verify archive exists on the Ansible controller
+  ansible.builtin.stat:
+    path: "{{ playbook_dir }}/../files/{{ amq_archive_name }}"
+    checksum_algorithm: sha256
+  delegate_to: localhost
+  become: false
+  run_once: true
+  register: amq_archive_controller
+  when: not amq_artemis_binary.stat.exists
+
+- name: Require archive checksum to be explicitly configured
+  ansible.builtin.assert:
+    that:
+      - amq_archive_controller.stat.exists
+      - amq_archive_sha256 is match('^[0-9a-fA-F]{64}$')
+      - amq_archive_controller.stat.checksum | lower == amq_archive_sha256 | lower
+    fail_msg: "Place the exact Red Hat archive in files/ and set its verified SHA-256 in group_vars/all.yml."
+  delegate_to: localhost
+  become: false
+  run_once: true
+  when: not amq_artemis_binary.stat.exists
+
+- name: Copy verified archive to managed host
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../files/{{ amq_archive_name }}"
+    dest: "/var/tmp/{{ amq_archive_name }}"
+    owner: root
+    group: root
+    mode: "0600"
+  when: not amq_artemis_binary.stat.exists
+
+- name: Verify archive checksum on managed host
+  ansible.builtin.stat:
+    path: "/var/tmp/{{ amq_archive_name }}"
+    checksum_algorithm: sha256
+  register: amq_archive_remote
+  when: not amq_artemis_binary.stat.exists
+
+- name: Assert remote archive checksum
+  ansible.builtin.assert:
+    that:
+      - amq_archive_remote.stat.checksum | lower == amq_archive_sha256 | lower
+  when: not amq_artemis_binary.stat.exists
+
+- name: Extract AMQ Broker archive
+  ansible.builtin.unarchive:
+    src: "/var/tmp/{{ amq_archive_name }}"
+    dest: "{{ amq_install_root }}"
+    remote_src: true
+    owner: root
+    group: "{{ amq_service_group }}"
+    creates: "{{ amq_home }}/bin/artemis"
+  when: not amq_artemis_binary.stat.exists
+
+- name: Verify expected Artemis executable exists
+  ansible.builtin.stat:
+    path: "{{ amq_home }}/bin/artemis"
+  register: amq_artemis_binary_after
+
+- name: Stop if the extracted archive layout does not match amq_home
+  ansible.builtin.assert:
+    that:
+      - amq_artemis_binary_after.stat.exists
+      - amq_artemis_binary_after.stat.isreg
+    fail_msg: "Archive layout differs from amq_home. Inspect the extracted directory and update amq_home/amq_archive_extract_root."
+
+- name: Set software ownership (preserve vendor file modes)
+  ansible.builtin.file:
+    path: "{{ amq_home }}"
+    owner: root
+    group: "{{ amq_service_group }}"
+    recurse: true
+
+- name: Ensure service user can traverse the software directory
+  ansible.builtin.file:
+    path: "{{ amq_home }}"
+    owner: root
+    group: "{{ amq_service_group }}"
+    mode: "0750"
+
+- name: Remove staged archive after successful extraction
+  ansible.builtin.file:
+    path: "/var/tmp/{{ amq_archive_name }}"
+    state: absent
+  when:
+    - not amq_artemis_binary.stat.exists
+    - amq_remove_staged_archive | default(true) | bool

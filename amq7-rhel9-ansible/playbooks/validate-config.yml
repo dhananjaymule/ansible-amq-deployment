@@ -1,0 +1,28 @@
+---
+- name: Validate generated AMQ broker configuration (no changes)
+  hosts: amq_nodes
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Validate broker.xml with xmllint
+      ansible.builtin.command:
+        argv:
+          - xmllint
+          - --noout
+          - "{{ amq_instance_root }}/{{ item.name }}/etc/broker.xml"
+      changed_when: false
+      loop: "{{ broker_instances }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Display HA policy and cluster log markers
+      ansible.builtin.shell: |
+        echo "INSTANCE={{ item.name }} EXPECTED_ROLE={{ item.ha_role }} EXPECTED_GROUP={{ item.ha_group }}"
+        grep -E 'AMQ221000|AMQ221024|AMQ221031|AMQ221025|AMQ224091|AMQ224144' \
+          '{{ amq_instance_root }}/{{ item.name }}/log/artemis.log' | tail -30 || true
+      args:
+        executable: /bin/bash
+      changed_when: false
+      loop: "{{ broker_instances }}"
+      loop_control:
+        label: "{{ item.name }}"

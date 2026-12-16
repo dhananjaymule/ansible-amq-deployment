@@ -1,0 +1,41 @@
+---
+- name: Check existing broker instance configuration
+  ansible.builtin.stat:
+    path: "{{ amq_instance_root }}/{{ item.name }}/etc/broker.xml"
+  loop: "{{ broker_instances }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: broker_instance_stats
+
+- name: Create broker instances with login required
+  ansible.builtin.expect:
+    command: >-
+      {{ amq_home }}/bin/artemis create
+      {{ amq_instance_root }}/{{ item.name }}
+      --port-offset {{ item.port_offset }}
+    chdir: "{{ amq_home }}"
+    creates: "{{ amq_instance_root }}/{{ item.name }}/etc/broker.xml"
+    responses:
+      '(?i)(--user:|default username)': "{{ amq_admin_user }}"
+      '(?i)(--password:|default password)': "{{ vault_amq_admin_password }}"
+      '(?i)(--role:|default role)': "{{ amq_admin_role }}"
+      '(?i)(allow anonymous access|--allow-anonymous)': "N"
+    echo: false
+    timeout: 120
+  become: true
+  become_user: "{{ amq_service_user }}"
+  loop: "{{ broker_instances }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
+- name: Ensure broker instance directories are owned by the service account
+  ansible.builtin.file:
+    path: "{{ amq_instance_root }}/{{ item.name }}"
+    state: directory
+    owner: "{{ amq_service_user }}"
+    group: "{{ amq_service_group }}"
+    recurse: true
+  loop: "{{ broker_instances }}"
+  loop_control:
+    label: "{{ item.name }}"

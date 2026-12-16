@@ -1,0 +1,118 @@
+---
+- name: Create a timestamped pre-configuration backup of broker.xml
+  ansible.builtin.copy:
+    src: "{{ amq_instance_root }}/{{ item.name }}/etc/broker.xml"
+    dest: "{{ amq_instance_root }}/{{ item.name }}/etc/broker.xml.pre-ansible-{{ ansible_date_time.iso8601_basic_short }}"
+    remote_src: true
+    owner: "{{ amq_service_user }}"
+    group: "{{ amq_service_group }}"
+    mode: "0640"
+    force: false
+  loop: "{{ broker_instances }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Confirm exactly one vendor-generated netty-connector exists
+  ansible.builtin.shell: |
+    python3 - "{{ amq_instance_root }}/{{ item.name }}/etc/broker.xml" <<'PY'
+    import sys
+    import xml.etree.ElementTree as ET
+    root = ET.parse(sys.argv[1]).getroot()
+    found = root.findall(".//core/connectors/connector[@name='netty-connector']")
+    print(len(found))
+    PY
+  args:
+    executable: /bin/bash
+  register: netty_connector_count
+  changed_when: false
+  loop: "{{ broker_instances }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Fail if a broker configuration has no unique netty-connector
+  ansible.builtin.assert:
+    that:
+      - item.stdout | trim == '1'
+    fail_msg: "{{ item.item.name }} must have exactly one existing connector named netty-connector. Review the generated broker.xml manually."
+  loop: "{{ netty_connector_count.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+
+- name: Reject pre-existing un-managed HA or cluster blocks
+  ansible.builtin.shell: |
+    python3 - "{{ amq_instance_root }}/{{ item.name }}/etc/broker.xml" <<'PY'
+    import sys
+    import xml.etree.ElementTree as ET
+    root = ET.parse(sys.argv[1]).getroot()
+    core = root.find(".//core")
+    if core is None:
+        raise SystemExit("core element missing")
+    names = [child.tag for child in list(core)]
+    text = open(sys.argv[1], encoding="utf-8").read()
+    managed = "ANSIBLE MANAGED CLUSTER AND HA CONFIG" in text
+    print("ha-policy=" + str(names.count("ha-policy")) + ", cluster-connections=" + str(names.count("cluster-connections")) + ", managed-block=" + str(managed))
+    if (names.count("ha-policy") > 0 or names.count("cluster-connections") > 0) and not managed:
+        raise SystemExit(3)
+    PY
+  args:
+    executable: /bin/bash
+  register: existing_ha_blocks
+  changed_when: false
+  failed_when: existing_ha_blocks.rc != 0
+  loop: "{{ broker_instances }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Set the advertised local netty connector URI
+  ansible.builtin.replace:
+    path: "{{ amq_instance_root }}/{{ item.name }}/etc/broker.xml"
+    regexp: '(?s)(<connector\s+name="netty-connector">)\s*[^<]*?(\s*</connector>)'
+    replace: '\g<1>tcp://{{ item.advertised_host }}:{{ item.core_port }}\g<2>'
+    validate: "xmllint --noout %s"
+  loop: "{{ broker_instances }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Add static seed connectors inside the existing connectors element
+  ansible.builtin.blockinfile:
+    path: "{{ amq_instance_root }}/{{ item.name }}/etc/broker.xml"
+    insertbefore: '</connectors>'
+    marker: '      <!-- {mark} ANSIBLE MANAGED STATIC SEED CONNECTORS -->'
+    block: "{{ lookup('template', 'static-seed-connectors.xml.j2', template_vars={'broker_instance': item}) }}"
+    validate: "xmllint --noout %s"
+  loop: "{{ broker_instances }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Add cluster credentials, static cluster connection and HA policy
+  ansible.builtin.blockinfile:
+    path: "{{ amq_instance_root }}/{{ item.name }}/etc/broker.xml"
+    insertbefore: '</core>'
+    marker: '      <!-- {mark} ANSIBLE MANAGED CLUSTER AND HA CONFIG -->'
+    block: "{{ lookup('template', 'cluster-ha.xml.j2', template_vars={'broker_instance': item}) }}"
+    validate: "xmllint --noout %s"
+  loop: "{{ broker_instances }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
+- name: Set protected ownership and mode on broker.xml
+  ansible.builtin.file:
+    path: "{{ amq_instance_root }}/{{ item.name }}/etc/broker.xml"
+    owner: "{{ amq_service_user }}"
+    group: "{{ amq_service_group }}"
+    mode: "0640"
+  loop: "{{ broker_instances }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Validate rendered broker XML
+  ansible.builtin.command:
+    argv:
+      - xmllint
+      - --noout
+      - "{{ amq_instance_root }}/{{ item.name }}/etc/broker.xml"
+  changed_when: false
+  loop: "{{ broker_instances }}"
+  loop_control:
+    label: "{{ item.name }}"

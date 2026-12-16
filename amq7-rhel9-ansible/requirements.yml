@@ -1,0 +1,4 @@
+---
+# No third-party collection is required by this sample project.
+# ansible.builtin.expect is part of ansible-core; pexpect is installed on managed RHEL hosts.
+collections: []

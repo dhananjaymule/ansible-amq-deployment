@@ -1,0 +1,17 @@
+---
+- name: Install one systemd unit for each broker instance
+  ansible.builtin.template:
+    src: amq-broker-instance.service.j2
+    dest: "/etc/systemd/system/amq-broker-{{ item.name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    broker_instance: "{{ item }}"
+  loop: "{{ broker_instances }}"
+  loop_control:
+    label: "{{ item.name }}"
+  notify: Reload systemd
+
+- name: Apply systemd unit changes
+  ansible.builtin.meta: flush_handlers
